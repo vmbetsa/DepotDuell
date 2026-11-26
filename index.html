@@ -1341,6 +1341,8 @@ body.joining main > *:not(.join) { filter: blur(3px); pointer-events: none; }
 #aMsg:empty { display: none; }
 #aMsg { color: var(--down); }
 .jcard a { color: var(--accent); }
+.invbtns { margin-top: 10px; gap: 8px; flex-wrap: wrap; }
+.invite .invbtns .btn { text-decoration: none; }
 
 </style>
 </head>
@@ -1554,12 +1556,13 @@ body.joining main > *:not(.join) { filter: blur(3px); pointer-events: none; }
     <section class="card owner-only invite" id="duInvite" aria-labelledby="invH">
       <div class="card-h"><div><h2 id="invH">Freunde einladen</h2><p>Jeder bekommt ein eigenes Depot mit Spielgeld und erscheint in der Rangliste</p></div></div>
       <ol class="steps">
-        <li><b>Link schicken.</b> Kopiere den Einladungslink und schick ihn per WhatsApp oder E Mail.</li>
+        <li><b>Link schicken.</b> Kopiere den Einladungslink oder schick ihn direkt per WhatsApp.</li>
         <li><b>Konto anlegen.</b> Dein Freund wählt einen Spielnamen, gibt E Mail und Passwort ein und ist sofort dabei. Ein Claude oder eToro Konto braucht er nicht.</li>
         <li><b>Mitspielen.</b> Er kauft und verkauft, was er will, und steht mit allen in der Rangliste.</li>
       </ol>
-      <div class="invrow"><input id="invLink" readonly aria-label="Einladungslink" value="Link wird geladen …"><button class="btn primary" type="button" id="invCopy">Kopieren</button></div>
-      <p class="small muted">Wer den Link hat, kann mitspielen, gib ihn also nur Freunden. Deine echten Konten sind auf dieser Seite gar nicht enthalten.</p>
+      <div class="invrow"><input data-inv="link" readonly aria-label="Einladungslink" value="Link wird geladen …"><button class="btn primary" type="button" data-inv="copy">Kopieren</button></div>
+      <div class="row invbtns"><a class="btn" data-inv="wa" href="#" target="_blank" rel="noopener">Per WhatsApp schicken</a><button class="btn" type="button" data-inv="share" hidden>Teilen</button></div>
+      <p class="small muted">Der Link bleibt immer gleich und liegt auch unter Einstellungen. Wer den Link hat, kann mitspielen, gib ihn also nur Freunden. Deine echten Konten sind auf dieser Seite gar nicht enthalten.</p>
     </section>
     <section class="card" id="claudeCard" hidden>
       <div class="card-h"><div><h2>Claude um Rat fragen</h2><p>Claude bekommt die aktuellen Daten aller Depots</p></div></div>
@@ -1708,6 +1711,15 @@ body.joining main > *:not(.join) { filter: blur(3px); pointer-events: none; }
         </section>
       </div>
       <div class="col">
+        <section class="card owner-only invite" id="setInvite" aria-labelledby="sInvH">
+          <div class="card-h"><div><h2 id="sInvH">Freunde einladen</h2><p>Dein fester Einladungslink zum Kopieren und Weiterschicken</p></div></div>
+          <div class="invrow"><input data-inv="link" readonly aria-label="Einladungslink" value="Link wird geladen …"><button class="btn primary" type="button" data-inv="copy">Kopieren</button></div>
+          <div class="row invbtns"><a class="btn" data-inv="wa" href="#" target="_blank" rel="noopener">Per WhatsApp schicken</a><button class="btn" type="button" data-inv="share" hidden>Teilen</button></div>
+          <p class="small">Dein Freund öffnet den Link, wählt einen Spielnamen, gibt E Mail und Passwort ein und spielt sofort mit 100.000 $ Spielgeld mit.</p>
+          <h3 class="mt">Link ist in falsche Hände geraten?</h3>
+          <p class="small muted">Erstelle einen neuen Link. Der alte funktioniert dann nicht mehr. Wer schon mitspielt, bleibt dabei.</p>
+          <div class="row"><button class="btn" type="button" data-inv="new">Neuen Link erstellen</button></div>
+        </section>
         <section class="card">
           <h2>So funktioniert der Echtmodus</h2>
           <ol class="steps">
@@ -5622,7 +5634,7 @@ Regeln:
     $('#layoutSeg').innerHTML = [['cockpit', 'Cockpit'], ['app', 'App']].map(([k, l]) => `<button type="button" data-layout="${k}" aria-pressed="${lp === k}">${l}</button>`).join('');
     if (!isEditing()) $('#sCap').value = String((G.meta && G.meta.capital) || CAP0);
     $('#gameInfo').textContent = G.meta ? 'Gestartet am ' + fdateL(G.meta.start) + ' mit ' + usd0(G.meta.capital) + ' je Depot' : '';
-    $('#storeInfo').textContent = db ? 'Dein Spielstand und die Kursdaten werden privat in dieser Seite in deinem Claude Konto gespeichert.' : 'Speichern ist in dieser Ansicht nicht möglich.';
+    $('#storeInfo').textContent = db ? 'Dein Spielstand liegt sicher auf dem Server des Spiels. Kurse und Käufe prüft der Server, deshalb kann niemand sein Spielgeld von Hand ändern.' : 'Speichern ist in dieser Ansicht nicht möglich.';
     $('#sRestart').textContent = ui.confirmRestart ? 'Wirklich neu starten? Klicken zum Bestätigen' : 'Mein Depot und KI neu starten';
     $('#sRestart').classList.toggle('sell', ui.confirmRestart);
   }
@@ -5738,17 +5750,41 @@ Regeln:
   { const lo = $('#btnLogout'); if (lo) lo.onclick = logout; }
   sb.auth.getSession().then(r => { const u = r.data && r.data.session && r.data.session.user; const m = $('#meMail'); if (u && m) m.textContent = 'Angemeldet als ' + u.email; }).catch(() => { });
   sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') location.reload(); });
-  let invState = 0;
+  const INV_TXT = l => 'Spiel mit mir Depot Duell: 100.000 $ Spielgeld, echte eToro Kurse und eine Rangliste gegen Freunde und eine KI. Hier anmelden: ' + l;
+  function fillInvite(link) {
+    document.querySelectorAll('[data-inv="link"]').forEach(i => { i.value = link || 'Link gerade nicht verfügbar'; });
+    document.querySelectorAll('[data-inv="wa"]').forEach(a => { if (link) a.href = 'https://wa.me/?text=' + encodeURIComponent(INV_TXT(link)); else a.removeAttribute('href'); });
+    document.querySelectorAll('[data-inv="share"]').forEach(b => { b.hidden = !(link && navigator.share); });
+  }
+  let invLinkNow = null, invState = 0;
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-inv]'); if (!b) return;
+    const k = b.dataset.inv;
+    if (k === 'copy') {
+      if (!invLinkNow) return;
+      try { await navigator.clipboard.writeText(invLinkNow); toast('Link kopiert'); }
+      catch (x) { const i = b.parentElement.querySelector('[data-inv="link"]'); if (i) i.select(); toast('Bitte den Link markieren und kopieren'); }
+    } else if (k === 'share') {
+      if (!invLinkNow || !navigator.share) return;
+      try { await navigator.share({ title: 'Depot Duell', text: INV_TXT(invLinkNow) }); } catch (x) { }
+    } else if (k === 'wa') {
+      if (!invLinkNow) e.preventDefault();
+    } else if (k === 'new') {
+      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Sicher? Nochmal klicken'; setTimeout(() => { b.dataset.armed = ''; b.textContent = 'Neuen Link erstellen'; }, 5000); return; }
+      b.dataset.armed = ''; b.disabled = true; b.textContent = 'Wird erstellt …';
+      try {
+        const { data, error } = await sb.rpc('dd_new_invite'); if (error || !data) throw error || new Error('x');
+        invLinkNow = location.origin + location.pathname + '?einladung=' + encodeURIComponent(data); fillInvite(invLinkNow);
+        toast('Neuer Link erstellt. Der alte gilt nicht mehr.');
+      } catch (x) { toast('Neuer Link hat nicht geklappt. Bitte später erneut versuchen.'); }
+      b.disabled = false; b.textContent = 'Neuen Link erstellen';
+    }
+  });
   const invTimer = setInterval(() => {
     if (invState || !ui.ready) return;
     invState = 1; clearInterval(invTimer);
     if (!ME.owner) return;
-    inviteLink().then(link => {
-      const inp = $('#invLink'), btn = $('#invCopy'); if (!inp || !btn) return;
-      if (!link) { inp.value = 'Link gerade nicht verfügbar'; return; }
-      inp.value = link;
-      btn.onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link kopiert'); } catch (e) { inp.select(); toast('Bitte den Link markieren und kopieren'); } };
-    });
+    inviteLink().then(link => { invLinkNow = link; fillInvite(link); });
   }, 1000);
 
 })();
