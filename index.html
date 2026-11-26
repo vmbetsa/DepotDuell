@@ -1343,6 +1343,28 @@ body.joining main > *:not(.join) { filter: blur(3px); pointer-events: none; }
 .jcard a { color: var(--accent); }
 .invbtns { margin-top: 10px; gap: 8px; flex-wrap: wrap; }
 .invite .invbtns .btn { text-decoration: none; }
+.mems { margin-top: 10px; }
+.mem { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.mem:first-child { border-top: 0; }
+.mem .av { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none; font-weight: 700; font-size: 14px; background: var(--chip); color: var(--ink); }
+.mem .av.bot { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+.mem .nm { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mem .nm b { font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mem .nm > span { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.mem .val { font-weight: 650; font-size: 14px; white-space: nowrap; text-align: right; }
+.role { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--ink-2, var(--ink)); letter-spacing: .02em; }
+.role.admin { background: var(--ink); color: var(--on-ink); }
+.role.bot { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.mem-act { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.btn.warnbtn { color: var(--down-text); }
+.memc { margin: 0 0 12px 50px; padding: 12px 14px; border-radius: 14px; background: var(--down-soft); }
+.memc p { font-size: 14px; margin: 0 0 8px; }
+.memc label { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; margin-bottom: 10px; }
+.memc input { margin-top: 3px; }
+.memc .row { gap: 8px; flex-wrap: wrap; }
+.btn.danger { background: var(--down); color: #fff; }
+.mem-sub { margin-top: 14px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: none; }
+@media (max-width: 560px) { .memc { margin-left: 0; } .mem .val { display: none; } }
 
 </style>
 </head>
@@ -1719,6 +1741,11 @@ body.joining main > *:not(.join) { filter: blur(3px); pointer-events: none; }
           <h3 class="mt">Link ist in falsche Hände geraten?</h3>
           <p class="small muted">Erstelle einen neuen Link. Der alte funktioniert dann nicht mehr. Wer schon mitspielt, bleibt dabei.</p>
           <div class="row"><button class="btn" type="button" data-inv="new">Neuen Link erstellen</button></div>
+        </section>
+        <section class="card owner-only" id="setMembers" aria-labelledby="sMemH">
+          <div class="card-h"><div><h2 id="sMemH">Mitspieler</h2><p>Du bist Admin. Alle anderen sind deine Gäste und können von dir entfernt werden.</p></div><button class="btn sm" type="button" id="memReload">Aktualisieren</button></div>
+          <div class="mems" id="memList" aria-live="polite"><p class="small muted">Wird geladen …</p></div>
+          <div id="memBlocked"></div>
         </section>
         <section class="card">
           <h2>So funktioniert der Echtmodus</h2>
@@ -2780,7 +2807,7 @@ body.joining main > *:not(.join) { filter: blur(3px); pointer-events: none; }
         <label for="aPass">Passwort${mode === 'neu' ? ' (mindestens 8 Zeichen)' : ''}</label><input id="aPass" type="password" autocomplete="${mode === 'neu' ? 'new-password' : 'current-password'}" required>
         <button class="btn primary" type="submit" id="aGo">${mode === 'neu' ? 'Konto anlegen und mitspielen' : 'Anmelden'}</button>
         <p class="small" id="aMsg" role="alert">${esc(msg || '')}</p>
-        ${reg ? `<p class="small muted"><a href="#" id="aSwitch">${mode === 'neu' ? 'Ich habe schon ein Konto' : 'Neues Konto anlegen'}</a></p>` : '<p class="small muted">Noch kein Konto? Dafür brauchst du einen Einladungslink vom Gastgeber. Passwort vergessen? Sag dem Gastgeber Bescheid.</p>'}
+        ${reg ? `<p class="small muted"><a href="#" id="aSwitch">${mode === 'neu' ? 'Ich habe schon ein Konto' : 'Neues Konto anlegen'}</a></p>` : '<p class="small muted">Noch kein Konto? Dafür brauchst du einen Einladungslink vom Admin. Passwort vergessen? Sag dem Admin Bescheid.</p>'}
         <p class="small muted">Nur Spielgeld, keine echten Orders. Alle Mitspieler sehen in der Rangliste deinen Depotwert und deine Positionen.</p>
       </form>`;
       const sw = $('#aSwitch'); if (sw) sw.onclick = e => { e.preventDefault(); mode = mode === 'neu' ? 'login' : 'neu'; draw(); };
@@ -2914,7 +2941,7 @@ body.joining main > *:not(.join) { filter: blur(3px); pointer-events: none; }
   }
   // Mitspieler ohne eigenes eToro handeln nur mit frischen Kursen
   function tradeBlock() {
-    if (ME.spectator) return 'Du schaust nur zu. Bitte den Gastgeber, dich als Mitspieler einzuladen.';
+    if (ME.spectator) return 'Du schaust nur zu. Bitte den Admin, dich einzuladen.';
     if (mcp) return null;
     const at = MK.ratesAt ? Date.parse(MK.ratesAt) : 0;
     return Date.now() - at > RATE_MAX_AGE ? 'Die Kurse sind älter als 90 Minuten. Gehandelt wird wieder, sobald neue Kurse da sind (stündlich von 7:34 bis 23:34 Uhr).' : null;
@@ -3167,7 +3194,7 @@ body.joining main > *:not(.join) { filter: blur(3px); pointer-events: none; }
     bootMsg('Lade deinen Spielstand …');
     const { data: meRow, error: meErr } = await sb.from('dd_players').select('is_host').eq('uid', ME.id).maybeSingle();
     if (meErr) { bootMsg('Der Server ist gerade nicht erreichbar. Bitte später neu laden.', 'err'); return; }
-    if (!meRow) { bootMsg('Für dieses Konto gibt es kein Depot. Bitte über den Einladungslink registrieren. <button class="btn sm" id="bootOut">Abmelden</button>', 'err'); const bo = $('#bootOut'); if (bo) bo.onclick = logout; return; }
+    if (!meRow) { bootMsg('Für dieses Konto gibt es kein Depot mehr. Bitte den Admin um eine neue Einladung. <button class="btn sm" id="bootOut">Abmelden</button>', 'err'); const bo = $('#bootOut'); if (bo) bo.onclick = logout; return; }
     ME.owner = !!meRow.is_host;
     document.body.classList.toggle('guest', !ME.owner);
     setSave('ok', 'Gespeichert');
@@ -3940,7 +3967,7 @@ Regeln:
     if (ch && ui.ready) renderAll();
   }
   const firstName = n => String(n || '').trim().split(/\s+/)[0] || '';
-  function hostName() { const id = G.meta && G.meta.owner; return (id && firstName(NAMES[id])) || 'Gastgeber'; }
+  function hostName() { const id = G.meta && G.meta.owner; return (id && firstName(NAMES[id])) || 'Admin'; }
   function others() {
     const out = [];
     if (!ME.owner && G.host) out.push({ id: G.meta && G.meta.owner, port: G.host, host: true });
@@ -3948,7 +3975,7 @@ Regeln:
     resolveNames(out.map(o => o.id));
     return out.map(o => {
       const n = Object.keys(o.port.pos || {}).length;
-      return Object.assign(o, { key: o.host ? 'host' : 'p:' + o.id, name: o.host ? hostName() : (firstName(NAMES[o.id]) || o.port.nick || 'Mitspieler'), short: o.host ? hostName() : (o.port.nick || firstName(NAMES[o.id]) || 'Mitspieler'), color: 'var(--friend)', hash: 'duell', friend: true, note: (o.host ? 'Gastgeber · ' : 'Mitspieler · ') + n + (n === 1 ? ' Wert' : ' Werte') });
+      return Object.assign(o, { key: o.host ? 'host' : 'p:' + o.id, name: o.host ? hostName() : (firstName(NAMES[o.id]) || o.port.nick || 'Mitspieler'), short: o.host ? hostName() : (o.port.nick || firstName(NAMES[o.id]) || 'Mitspieler'), color: 'var(--friend)', hash: 'duell', friend: true, note: (o.host ? 'Admin · ' : 'Gast · ') + n + (n === 1 ? ' Wert' : ' Werte') });
     });
   }
   function capOf(p) { return (p.port && p.port.capital) || (G.meta && G.meta.capital) || CAP0; }
@@ -5786,6 +5813,82 @@ Regeln:
     if (!ME.owner) return;
     inviteLink().then(link => { invLinkNow = link; fillInvite(link); });
   }, 1000);
+
+  /* ---------- Mitspieler verwalten (nur Admin) ---------- */
+  const BOTS = [
+    { key: 'ki', name: 'KI Algorithmus', note: 'Handelt automatisch nach festen Regeln' },
+    { key: 'claude', name: 'Claude', note: 'Prüft werktags stündlich und handelt selbst' },
+    { key: 'krypto', name: 'Krypto Trader', note: 'Handelt täglich stündlich mit Krypto' },
+    { key: 'bench', name: 'MSCI World', note: 'Vergleichsmaßstab, kauft einmal und hält' }
+  ];
+  let memBusy = false, memOpen = null;
+  const relDay = ts => {
+    if (!ts) return '';
+    const d = new Date(ts), b = x => x.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
+    const now = new Date(), y = new Date(Date.now() - 864e5);
+    if (b(d) === b(now)) return 'heute ' + ftime(ts) + ' Uhr';
+    if (b(d) === b(y)) return 'gestern ' + ftime(ts) + ' Uhr';
+    return d.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: '2-digit' });
+  };
+  const valOf = port => { try { return port && ui.ready ? usd0(liveValue(port)) : ''; } catch (e) { return ''; } };
+  async function loadMembers() {
+    const box = $('#memList'); if (!box || !ME.owner || memBusy) return;
+    memBusy = true;
+    let ov = null;
+    try { const { data, error } = await sb.rpc('dd_admin_overview'); if (!error) ov = data; } catch (e) { }
+    memBusy = false;
+    if (!ov) { box.innerHTML = '<p class="small muted">Die Liste konnte gerade nicht geladen werden. Bitte später auf Aktualisieren tippen.</p>'; return; }
+    const rows = (ov.members || []).map(m => {
+      const me = m.uid === ME.id, port = me ? G.human : (G.players && G.players[m.uid]);
+      const last = [m.seen, m.active].filter(Boolean).sort().pop();
+      const sub = [m.email, 'dabei seit ' + relDay(m.joined).replace(/^heute .*/, 'heute').replace(/^gestern .*/, 'gestern'), last ? 'zuletzt aktiv ' + relDay(last) : ''].filter(Boolean).map(esc).join(' · ');
+      const ini = esc((m.nick || '?').trim().charAt(0).toUpperCase());
+      const act = m.host ? '' : `<div class="mem-act"><button class="btn sm warnbtn" type="button" data-mdel="${esc(m.uid)}" aria-expanded="${memOpen === m.uid}">Entfernen</button></div>`;
+      const conf = memOpen === m.uid ? `<div class="memc" id="memc">
+          <p><b>${esc(m.nick)} entfernen?</b> Sein Depot und sein Konto werden endgültig gelöscht. Er verschwindet aus der Rangliste und kann sich nicht mehr anmelden.</p>
+          <label><input type="checkbox" id="memBlock" checked> Diese E Mail Adresse sperren, damit er sich nicht neu anmelden kann</label>
+          <div class="row"><button class="btn danger" type="button" data-mgo="${esc(m.uid)}">Endgültig entfernen</button><button class="btn" type="button" data-mno="1">Abbrechen</button></div>
+          <p class="small" id="memMsg" role="alert"></p>
+        </div>` : '';
+      return `<div class="mem"><span class="av" aria-hidden="true">${ini}</span><div class="nm"><b>${esc(m.nick)}${me ? ' (du)' : ''} <span class="role ${m.host ? 'admin' : ''}">${m.host ? 'Admin' : 'Gast'}</span></b><span>${sub}</span></div><span class="val">${valOf(port)}</span>${act}</div>${conf}`;
+    });
+    const guests = (ov.members || []).filter(m => !m.host).length;
+    if (!guests) rows.push('<p class="small muted">Noch keine Gäste. Schick deinen Einladungslink oben an Freunde.</p>');
+    rows.push('<p class="mem-sub">Automatische Mitspieler</p>');
+    BOTS.forEach(bt => { const port = G[bt.key]; if (!port && bt.key !== 'claude') return; rows.push(`<div class="mem"><span class="av bot" aria-hidden="true">${esc(bt.name.charAt(0))}</span><div class="nm"><b>${esc(bt.name)} <span class="role bot">Automatisch</span></b><span>${esc(bt.note)}</span></div><span class="val">${valOf(port)}</span></div>`); });
+    box.innerHTML = rows.join('');
+    const bl = ov.blocked || [], bb = $('#memBlocked');
+    if (bb) bb.innerHTML = bl.length ? '<p class="mem-sub">Gesperrte Adressen</p>' + bl.map(x => `<div class="mem"><span class="av bot" aria-hidden="true">×</span><div class="nm"><b>${esc(x.nick || x.email)}</b><span>${esc(x.email)} · gesperrt ${esc(relDay(x.at))}</span></div><div class="mem-act"><button class="btn sm" type="button" data-munb="${esc(x.email)}">Freigeben</button></div></div>`).join('') : '';
+    if (memOpen) { const c = $('#memc'); if (c) c.scrollIntoView({ block: 'nearest' }); }
+  }
+  document.addEventListener('click', async e => {
+    const t = e.target.closest('[data-mdel],[data-mgo],[data-mno],[data-munb],#memReload'); if (!t || !ME.owner) return;
+    if (t.id === 'memReload') { memOpen = null; loadMembers(); return; }
+    if (t.dataset.mdel) { memOpen = memOpen === t.dataset.mdel ? null : t.dataset.mdel; loadMembers(); return; }
+    if (t.dataset.mno) { memOpen = null; loadMembers(); return; }
+    if (t.dataset.munb) {
+      t.disabled = true;
+      try { const { data } = await sb.rpc('dd_unblock', { p_email: t.dataset.munb }); toast(data ? 'Adresse freigegeben' : 'Freigeben hat nicht geklappt'); } catch (x) { toast('Freigeben hat nicht geklappt'); }
+      loadMembers(); return;
+    }
+    if (t.dataset.mgo) {
+      const msg = $('#memMsg'), block = !!($('#memBlock') && $('#memBlock').checked);
+      t.disabled = true; t.textContent = 'Wird entfernt …'; if (msg) msg.textContent = '';
+      let err = null, res = null;
+      try {
+        const { data, error } = await sb.functions.invoke('verwaltung', { body: { action: 'entfernen', uid: t.dataset.mgo, sperren: block } });
+        res = data; err = data && data.error;
+        if (error && !err) { try { const j = await error.context.json(); err = j.error; } catch (x) { err = 'Das hat nicht geklappt. Bitte später erneut versuchen.'; } }
+      } catch (x) { err = 'Das hat nicht geklappt. Bitte später erneut versuchen.'; }
+      if (err) { if (msg) msg.textContent = err; t.disabled = false; t.textContent = 'Endgültig entfernen'; return; }
+      if (G.players) delete G.players[t.dataset.mgo];
+      memOpen = null; toast((res && res.nick ? res.nick : 'Mitspieler') + ' wurde entfernt' + (res && res.gesperrt ? ' und gesperrt.' : '.'));
+      if (ui.ready) renderAll();
+      loadMembers();
+    }
+  });
+  window.addEventListener('hashchange', () => { if (location.hash === '#einstellungen') { memOpen = null; loadMembers(); } });
+  const memTimer = setInterval(() => { if (!ui.ready) return; clearInterval(memTimer); if (ME.owner) loadMembers(); }, 1000);
 
 })();
 
