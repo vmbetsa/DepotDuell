@@ -3069,9 +3069,10 @@ body.joining main > *:not(.join) { filter: blur(3px); pointer-events: none; }
 
   // Live Kurs in US Dollar (Kauf zum Ask, Verkauf zum Bid)
   function quote(id) {
-    const a = asset(id); if (!a) return null;
-    const r = MK.rates[a.iid];
-    if (r && r.ask) return { ask: r.ask * r.convAsk, bid: r.bid * r.convBid, askN: r.ask, bidN: r.bid, date: r.date, live: true };
+    const a = asset(id); if (!a) return srvQuote(id);
+    const r = MK.rates[a.iid], sq = srvQuote(id);
+    if (r && r.ask && !(sq && sq.date && r.date && Date.parse(sq.date) > Date.parse(r.date))) return { ask: r.ask * r.convAsk, bid: r.bid * r.convBid, askN: r.ask, bidN: r.bid, date: r.date, live: true };
+    if (sq) return sq;
     if (inM(id)) { const c = MK.m.c[mi(id)][lastT()]; const conv = a.conv || 1; return { ask: c, bid: c, askN: c / conv, bidN: c / conv, date: null, live: false }; }
     return null;
   }
@@ -5889,6 +5890,25 @@ Regeln:
   });
   window.addEventListener('hashchange', () => { if (location.hash === '#einstellungen') { memOpen = null; loadMembers(); } });
   const memTimer = setInterval(() => { if (!ui.ready) return; clearInterval(memTimer); if (ME.owner) loadMembers(); }, 1000);
+
+  /* ---------- Gemeinsame Serverkurse: alle sehen jedes Depot mit denselben Kursen ---------- */
+  function srvQuote(id) {
+    const x = (window.DDXR || {})[+String(id).slice(1)];
+    if (!x || !(x.bid > 0)) return null;
+    const ca = x.conv_ask || 1, cb = x.conv_bid || 1;
+    return { ask: x.ask * ca, bid: x.bid * cb, askN: x.ask, bidN: x.bid, date: x.qdate || x.at, live: true };
+  }
+  async function loadSrvRates(redraw) {
+    try {
+      const { data, error } = await sb.from('dd_rates').select('iid,ask,bid,conv_ask,conv_bid,qdate,at');
+      if (error || !data) return;
+      const m = {}; data.forEach(r => { m[r.iid] = r; }); window.DDXR = m;
+      if (redraw && ui.ready) renderAll();
+    } catch (e) { }
+  }
+  loadSrvRates(false);
+  const xrTimer = setInterval(() => { if (!ui.ready) return; clearInterval(xrTimer); loadSrvRates(true); }, 1000);
+  setInterval(() => { if (document.visibilityState === 'visible') loadSrvRates(true); }, 60000);
 
 })();
 
