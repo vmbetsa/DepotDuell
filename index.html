@@ -4018,7 +4018,7 @@ Regeln:
   }
   function friendPosHtml(p) {
     const v = liveValue(p.port) || 1;
-    const rows = Object.entries(p.port.pos || {}).map(([id, ps]) => { const q = quote(id), a = asset(id) || { name: ps.sym || id, id }; const val = ps.q * (q ? q.bid : ps.cost / ps.q); return { a, val, pnl: val - ps.cost, cost: ps.cost }; }).sort((x, y) => y.val - x.val);
+    const rows = Object.entries(p.port.pos || {}).map(([id, ps]) => { const q = quote(id), a = asset(id) || srvMeta(id) || { name: ps.sym || id, id }; const val = ps.q * (q ? q.bid : ps.cost / ps.q); return { a, val, pnl: val - ps.cost, cost: ps.cost }; }).sort((x, y) => y.val - x.val);
     if (!rows.length) return '<p class="small muted fp-empty">Noch keine Positionen, alles in Cash.</p>';
     return `<div class="fpos">${rows.slice(0, 8).map(r => `<div class="fp">${avatar(r.a)}<span class="fpn"><b>${esc(r.a.name)}</b><small>${pctU(r.val / v, 1)} vom Depot</small></span><span class="fpv"><b>${usd0(r.val)}</b><small class="${cls(r.pnl)}">${pct(r.cost ? r.pnl / r.cost : 0, 1)}</small></span></div>`).join('')}${rows.length > 8 ? `<p class="small muted">und ${rows.length - 8} weitere</p>` : ''}<p class="small muted">Cash ${usd0(p.port.cash)} · ${p.port.n || (p.port.trades || []).length} Orders${p.port.start ? ' · dabei seit ' + esc(fdateS(p.port.start)) : ''}</p></div>`;
   }
@@ -5898,11 +5898,26 @@ Regeln:
     const ca = x.conv_ask || 1, cb = x.conv_bid || 1;
     return { ask: x.ask * ca, bid: x.bid * cb, askN: x.ask, bidN: x.bid, date: x.qdate || x.at, live: true };
   }
+  // Name und Symbol eines Werts, den diese Seite selbst nicht kennt (zum Beispiel Käufe von Freunden)
+  const tidyName = n => String(n || '').replace(/\/The$/i, '').replace(/,?\s+(Inc|Corp|Corporation|Ltd|PLC|N\.?V|S\.?A|AG|SE)\.?$/i, '').trim();
+  function srvMeta(id) {
+    const iid = +String(id).slice(1), x = (window.DDMETA || {})[iid];
+    if (!x) return null;
+    return { id, iid, sym: x.sym || String(iid), name: tidyName(x.name) || x.sym || String(id), kind: x.kind || 'Aktie', cls: x.kind === 'Krypto' ? 'riskant' : 'potenzial' };
+  }
+  let metaAt = 0;
   async function loadSrvRates(redraw) {
     try {
-      const { data, error } = await sb.from('dd_rates').select('iid,ask,bid,conv_ask,conv_bid,qdate,at');
-      if (error || !data) return;
-      const m = {}; data.forEach(r => { m[r.iid] = r; }); window.DDXR = m;
+      const known = window.DDMETA || {};
+      const ports = Object.values(G.players || {}).concat(G.host ? [G.host] : []);
+      const missing = ports.some(pt => pt && pt.pos && Object.keys(pt.pos).some(id => !asset(id) && !known[+id.slice(1)]));
+      const needMeta = missing || Date.now() - metaAt > 10 * 60000;
+      const [r1, r2] = await Promise.all([
+        sb.from('dd_rates').select('iid,ask,bid,conv_ask,conv_bid,qdate,at'),
+        needMeta ? sb.from('dd_instruments').select('iid,sym,name,kind') : Promise.resolve(null)
+      ]);
+      if (r1 && !r1.error && r1.data) { const m = {}; r1.data.forEach(r => { m[r.iid] = r; }); window.DDXR = m; }
+      if (r2 && !r2.error && r2.data) { const m = {}; r2.data.forEach(r => { m[r.iid] = r; }); window.DDMETA = m; metaAt = Date.now(); }
       if (redraw && ui.ready) renderAll();
     } catch (e) { }
   }
